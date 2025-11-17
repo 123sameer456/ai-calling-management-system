@@ -1,8 +1,17 @@
 import requests
 import os
+from dotenv import load_dotenv
 
-API_TOKEN = "435d9842-9061-4b6c-96a5-def730c9366b"
+# Load environment variables from .env file
+load_dotenv()
+
+# Load configuration from environment variables
+API_TOKEN = os.getenv("VAPI_API_KEY")
 BASE_URL = "https://api.vapi.ai/v2/call"
+
+# Validate required environment variables
+if not API_TOKEN:
+    raise ValueError("VAPI_API_KEY not found in environment variables. Please check your .env file.")
 
 def get_calls_details():
     """

@@ -1,14 +1,28 @@
-# app.py
-
 from flask import Flask, render_template, jsonify
 import requests
 from datetime import datetime
+import os
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 
 app = Flask(__name__)
 
-API_TOKEN = "435d9842-9061-4b6c-96a5-def730c9366b"
+# Load configuration from environment variables
+API_TOKEN = os.getenv("VAPI_API_KEY")
+ASSISTANT_ID = os.getenv("VAPI_ASSISTANT_ID")
+PHONE_NUMBER_ID = os.getenv("PHONE_NUMBER_ID")
 BASE_URL = "https://api.vapi.ai/v2/call"
 CREATE_CALL_URL = "https://api.vapi.ai/call"
+
+# Validate required environment variables
+if not API_TOKEN:
+    raise ValueError("VAPI_API_KEY not found in environment variables")
+if not ASSISTANT_ID:
+    raise ValueError("VAPI_ASSISTANT_ID not found in environment variables")
+if not PHONE_NUMBER_ID:
+    raise ValueError("PHONE_NUMBER_ID not found in environment variables")
 
 def get_calls_details():
     """
@@ -165,11 +179,11 @@ def create_call():
     }
     
     payload = {
-        "assistantId": "2302aac3-fa98-4fd3-a74f-a2fc9dfd0c5a",
+        "assistantId": ASSISTANT_ID,
         "customer": {
             "number": phone_number
         },
-        "phoneNumberId": "b27c944d-014a-4445-a973-40657b177941"
+        "phoneNumberId": PHONE_NUMBER_ID
     }
     
     if customer_name:
@@ -231,11 +245,11 @@ def bulk_call():
                 continue
             
             payload = {
-                "assistantId": "2302aac3-fa98-4fd3-a74f-a2fc9dfd0c5a",
+                "assistantId": ASSISTANT_ID,
                 "customer": {
                     "number": phone_number
                 },
-                "phoneNumberId": "b27c944d-014a-4445-a973-40657b177941"
+                "phoneNumberId": PHONE_NUMBER_ID
             }
             
             # Add name if available
