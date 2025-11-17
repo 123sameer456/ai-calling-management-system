@@ -1,0 +1,543 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Call Management{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+
+<style>
+  
+  /* Dashboard Specific Styles */
+
+.page-container {
+    padding: 2rem;
+    max-width: 1400px;
+    margin: 0 auto;
+}
+
+.page-title {
+    font-size: 2rem;
+    font-weight: 600;
+    color: #2d3748;
+    margin-bottom: 2rem;
+}
+
+/* Metrics Grid */
+.metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.metric-card {
+    background: white;
+    border-radius: 12px;
+    padding: 1.5rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.metric-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.metric-card.metric-ended .metric-value {
+    color: #48bb78;
+}
+
+.metric-card.metric-queued .metric-value {
+    color: #ed8936;
+}
+
+.metric-card.metric-progress .metric-value {
+    color: #4299e1;
+}
+
+.metric-card.metric-failed .metric-value {
+    color: #f56565;
+}
+
+.metric-ended {
+    border-left: 4px solid #48bb78;
+}
+
+.metric-queued {
+    border-left: 4px solid #ed8936;
+}
+
+.metric-progress {
+    border-left: 4px solid #4299e1;
+}
+
+.metric-failed {
+    border-left: 4px solid #f56565;
+}
+
+.metric-icon {
+    font-size: 2.5rem;
+    line-height: 1;
+}
+
+.metric-content {
+    flex: 1;
+}
+
+.metric-value {
+    font-size: 2rem;
+    font-weight: 700;
+    color: #667eea;
+    line-height: 1.2;
+}
+
+.metric-label {
+    font-size: 0.875rem;
+    color: #718096;
+    margin-top: 0.25rem;
+}
+
+/* Charts Grid */
+.charts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.chart-card {
+    background: white;
+    border-radius: 12px;
+    padding: 1.5rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.chart-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #2d3748;
+    margin-bottom: 1rem;
+}
+
+canvas {
+    max-height: 250px;
+}
+
+.chart-legend {
+    margin-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    justify-content: center;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+}
+
+.legend-color {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+}
+
+/* Section Card */
+.section-card {
+    background: white;
+    border-radius: 12px;
+    padding: 1.5rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    margin-bottom: 2rem;
+}
+
+.section-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #2d3748;
+    margin-bottom: 1rem;
+}
+
+/* Table Styles */
+.table-container {
+    overflow-x: auto;
+}
+
+.calls-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.calls-table thead {
+    background: #f7fafc;
+}
+
+.calls-table th {
+    padding: 0.75rem 1rem;
+    text-align: left;
+    font-weight: 600;
+    color: #4a5568;
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 2px solid #e2e8f0;
+}
+
+.calls-table td {
+    padding: 1rem;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 0.875rem;
+}
+
+.calls-table tbody tr:hover {
+    background: #f7fafc;
+}
+
+.summary-cell {
+    max-width: 300px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Status Badge */
+.status-badge {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.status-ended {
+    background: #c6f6d5;
+    color: #22543d;
+}
+
+.status-in-progress {
+    background: #bee3f8;
+    color: #2c5282;
+}
+
+.status-failed {
+    background: #fed7d7;
+    color: #742a2a;
+}
+
+/* Button Styles */
+.btn-view {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border: none;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.btn-view:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+
+/* Insights Grid */
+.insights-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.insight-card {
+    background: white;
+    border-radius: 12px;
+    padding: 1.5rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.insight-card h4 {
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: #2d3748;
+    margin-bottom: 1rem;
+}
+
+.insight-list {
+    list-style: none;
+    padding: 0;
+}
+
+.insight-list li {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid #e2e8f0;
+    color: #4a5568;
+}
+
+.insight-list li:last-child {
+    border-bottom: none;
+}
+
+.insight-positive {
+    color: #22543d;
+}
+
+.insight-warning {
+    color: #c05621;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+    .page-container {
+        padding: 1rem;
+    }
+    
+    .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1rem;
+    }
+    
+    .charts-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .metric-card {
+        padding: 1rem;
+    }
+    
+    .metric-icon {
+        font-size: 2rem;
+    }
+    
+    .metric-value {
+        font-size: 1.5rem;
+    }
+    
+    .calls-table {
+        font-size: 0.75rem;
+    }
+    
+    .calls-table th,
+    .calls-table td {
+        padding: 0.5rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .metrics-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .page-title {
+        font-size: 1.5rem;
+    }
+}
+
+  </style>
+{% endblock %}
+
+
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">Call Analytics Dashboard</h1>
+    
+    <!-- Key Metrics Row -->
+    <div class="metrics-grid">
+        <div class="metric-card">
+            <div class="metric-icon">📞</div>
+            <div class="metric-content">
+                <div class="metric-value">{{ data.total_calls }}</div>
+                <div class="metric-label">Total Calls</div>
+            </div>
+        </div>
+        
+        <div class="metric-card metric-ended">
+            <div class="metric-icon">✅</div>
+            <div class="metric-content">
+                <div class="metric-value">{{ data.status_counts.get('ended', 0) }}</div>
+                <div class="metric-label">Ended Calls</div>
+            </div>
+        </div>
+        
+        <div class="metric-card metric-queued">
+            <div class="metric-icon">⏳</div>
+            <div class="metric-content">
+                <div class="metric-value">{{ data.status_counts.get('queued', 0) }}</div>
+                <div class="metric-label">Queued Calls</div>
+            </div>
+        </div>
+        
+        <div class="metric-card metric-progress">
+            <div class="metric-icon">🔄</div>
+            <div class="metric-content">
+                <div class="metric-value">{{ data.status_counts.get('in-progress', 0) }}</div>
+                <div class="metric-label">In Progress</div>
+            </div>
+        </div>
+        
+        <div class="metric-card metric-failed">
+            <div class="metric-icon">❌</div>
+            <div class="metric-content">
+                <div class="metric-value">{{ data.status_counts.get('failed', 0) }}</div>
+                <div class="metric-label">Failed Calls</div>
+            </div>
+        </div>
+        
+        <div class="metric-card">
+            <div class="metric-icon">🎯</div>
+            <div class="metric-content">
+                <div class="metric-value">{{ data.success_rate }}%</div>
+                <div class="metric-label">Success Rate</div>
+            </div>
+        </div>
+        
+        <div class="metric-card">
+            <div class="metric-icon">💰</div>
+            <div class="metric-content">
+                <div class="metric-value">${{ data.total_cost }}</div>
+                <div class="metric-label">Total Cost</div>
+            </div>
+        </div>
+        
+        <div class="metric-card">
+            <div class="metric-icon">📊</div>
+            <div class="metric-content">
+                <div class="metric-value">${{ data.avg_cost }}</div>
+                <div class="metric-label">Avg Cost/Call</div>
+            </div>
+        </div>
+        
+        <div class="metric-card">
+            <div class="metric-icon">⏱️</div>
+            <div class="metric-content">
+                <div class="metric-value">{{ data.avg_duration|int }}s</div>
+                <div class="metric-label">Avg Duration</div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Charts Row -->
+    <div class="charts-grid">
+        <div class="chart-card">
+            <h3 class="chart-title">Call Status Distribution</h3>
+            <canvas id="statusChart"></canvas>
+            <div class="chart-legend" id="statusLegend"></div>
+        </div>
+        
+        <div class="chart-card">
+            <h3 class="chart-title">End Reasons</h3>
+            <canvas id="endReasonsChart"></canvas>
+            <div class="chart-legend" id="endReasonsLegend"></div>
+        </div>
+    </div>
+    
+    <!-- Recent Calls -->
+    <div class="section-card">
+        <h3 class="section-title">Recent Calls</h3>
+        <div class="table-container">
+            <table class="calls-table">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Duration</th>
+                        <th>Status</th>
+                        <th>Cost</th>
+                        <th>Summary</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for call in data.recent_calls %}
+                    <tr>
+                        <td>{{ call.startedAt[:19].replace('T', ' ') if call.startedAt else 'N/A' }}</td>
+                        <td>
+                            {% if call.duration_seconds %}
+                                {{ call.duration_seconds }}s
+                            {% else %}
+                                N/A
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="status-badge status-{{ call.status }}">
+                                {{ call.status }}
+                            </span>
+                        </td>
+                        <td>${{ "%.4f"|format(call.cost) if call.cost else '0.0000' }}</td>
+                        <td class="summary-cell">{{ call.summary[:80] if call.summary else 'No summary' }}{{ '...' if call.summary and call.summary|length > 80 else '' }}</td>
+                        <td>
+                            <button class="btn-view" onclick="viewCall('{{ call.id }}')">View</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Performance Insights -->
+    <div class="insights-grid">
+        <div class="insight-card">
+            <h4>📈 Performance Insights</h4>
+            <ul class="insight-list">
+                <li>
+                    <strong>Completion Rate:</strong> 
+                    {{ "%.1f"|format((data.completed_calls / data.total_calls * 100) if data.total_calls > 0 else 0) }}%
+                </li>
+                <li>
+                    <strong>Cost Efficiency:</strong> 
+                    ${{ data.avg_cost }} average per call
+                </li>
+                <li>
+                    <strong>Call Quality:</strong> 
+                    {{ data.successful_calls }} calls with meaningful engagement
+                </li>
+            </ul>
+        </div>
+        
+        <div class="insight-card">
+            <h4>🎯 Key Takeaways</h4>
+            <ul class="insight-list">
+                {% if data.success_rate > 50 %}
+                <li class="insight-positive">✓ Good success rate maintained</li>
+                {% else %}
+                <li class="insight-warning">⚠ Success rate needs improvement</li>
+                {% endif %}
+                
+                {% if data.avg_duration > 30 %}
+                <li class="insight-positive">✓ Healthy call engagement time</li>
+                {% else %}
+                <li class="insight-warning">⚠ Consider improving engagement</li>
+                {% endif %}
+                
+                <li>📞 Total calls processed: {{ data.total_calls }}</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script>
+    // Pass data to JavaScript
+    const dashboardData = {
+        statusCounts: {{ data.status_counts|tojson }},
+        endReasons: {{ data.end_reasons|tojson }}
+    };
+    
+    // Initialize charts when page loads
+    document.addEventListener('DOMContentLoaded', function() {
+        initCharts(dashboardData);
+    });
+    
+    function viewCall(callId) {
+        window.location.href = '/calls#' + callId;
+    }
+</script>
+{% endblock %}

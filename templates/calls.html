@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block title %}Call Records - Call Management{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">Call Records</h1>
+    
+    <div class="table-container">
+        <table class="calls-table">
+            <thead>
+                <tr>
+                    <th>Call ID</th>
+                    <th>Status</th>
+                    <th>Cost</th>
+                    <th>Started At</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for call in calls %}
+                <tr>
+                    <td>{{ call.id[:20] }}...</td>
+                    <td>
+                        <span class="status-badge status-{{ call.status }}">{{ call.status }}</span>
+                    </td>
+                    <td>${{ "%.4f"|format(call.cost) if call.cost else '0.0000' }}</td>
+                    <td>{{ call.startedAt[:19].replace('T', ' ') if call.startedAt else 'N/A' }}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <button class="btn-action" onclick="showConversation('{{ loop.index0 }}')">
+                                <span class="burger-icon">💬</span> Conversation
+                            </button>
+                            <button class="btn-action" onclick="showSummary('{{ loop.index0 }}')">
+                                <span class="burger-icon">📋</span> Summary
+                            </button>
+                            <button class="btn-action" onclick="showTranscript('{{ loop.index0 }}')">
+                                <span class="burger-icon">📝</span> Transcript
+                            </button>
+                            <button class="btn-action" onclick="showStats('{{ loop.index0 }}')">
+                                <span class="burger-icon">📊</span> Stats
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal for Conversation -->
+<div id="conversationModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Conversation</h2>
+            <span class="close" onclick="closeModal('conversationModal')">&times;</span>
+        </div>
+        <div class="modal-body" id="conversationContent"></div>
+    </div>
+</div>
+
+<!-- Modal for Summary -->
+<div id="summaryModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Call Summary</h2>
+            <span class="close" onclick="closeModal('summaryModal')">&times;</span>
+        </div>
+        <div class="modal-body" id="summaryContent"></div>
+    </div>
+</div>
+
+<!-- Modal for Transcript -->
+<div id="transcriptModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Call Transcript</h2>
+            <span class="close" onclick="closeModal('transcriptModal')">&times;</span>
+        </div>
+        <div class="modal-body" id="transcriptContent"></div>
+    </div>
+</div>
+
+<!-- Modal for Stats -->
+<div id="statsModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Call Statistics</h2>
+            <span class="close" onclick="closeModal('statsModal')">&times;</span>
+        </div>
+        <div class="modal-body" id="statsContent"></div>
+    </div>
+</div>
+
+<script>
+    // Store calls data for modals
+    const callsData = {{ calls | tojson | safe }};
+</script>
+{% endblock %}
