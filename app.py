@@ -2,6 +2,8 @@ from flask import Flask, render_template, jsonify
 import requests
 from datetime import datetime
 import os
+import logging
+import sys
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
@@ -9,11 +11,20 @@ load_dotenv()
 
 app = Flask(__name__)
 
+# Configure logging to stdout (so systemd can capture it)
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    handlers=[logging.StreamHandler(sys.stdout)]
+)
+logger = logging.getLogger(__name__)
+
 # Load configuration from environment variables
 API_TOKEN = os.getenv("VAPI_API_KEY")
 ASSISTANT_ID = os.getenv("VAPI_ASSISTANT_ID")
 PHONE_NUMBER_ID = os.getenv("PHONE_NUMBER_ID")
-BASE_URL = "https://api.vapi.ai/v2/call"
+LIST_CALLS_URL = "https://api.vapi.ai/v2/call"  # For listing all calls
+CALL_DETAILS_URL = "https://api.vapi.ai/call"   # For individual call details/status
 CREATE_CALL_URL = "https://api.vapi.ai/call"
 
 # Validate required environment variables
@@ -35,7 +46,7 @@ def get_calls_details():
     }
 
     try:
-        response = requests.get(BASE_URL, headers=headers)
+        response = requests.get(LIST_CALLS_URL, headers=headers)
         response.raise_for_status()
         data = response.json()
         
@@ -63,9 +74,10 @@ def get_calls_details():
             }
             calls.append(call_data)
         
+        logger.info(f"Successfully fetched {len(calls)} calls from VAPI")
         return calls
     except Exception as e:
-        print(f"Error fetching calls: {e}")
+        logger.error(f"Error fetching calls: {e}")
         return []
 
 @app.route('/')
@@ -167,10 +179,13 @@ def create_call():
     phone_number = data.get('phone_number', '').strip()
     customer_name = data.get('customer_name', '').strip()
     
+    logger.info(f"Creating single call for {phone_number} ({customer_name or 'No name'})")
+    
     # Clean phone number
     phone_number = clean_phone_number(phone_number)
     
     if not phone_number:
+        logger.warning(f"Invalid phone number provided: {data.get('phone_number')}")
         return jsonify({'error': 'Valid phone number is required'}), 400
     
     headers = {
@@ -192,33 +207,145 @@ def create_call():
     try:
         response = requests.post(CREATE_CALL_URL, headers=headers, json=payload)
         response.raise_for_status()
-        return jsonify(response.json()), 200
+        result = response.json()
+        logger.info(f"✓ Call created successfully: {result.get('id')} to {phone_number}")
+        return jsonify(result), 200
     except Exception as e:
+        logger.error(f"✗ Failed to create call to {phone_number}: {e}")
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/bulk-calls', methods=['POST'])
 def bulk_call():
-    """Create multiple calls from CSV upload"""
+    """Create multiple calls from CSV/Excel upload"""
     from flask import request
     import csv
     import io
     import time
+    import re
+    
+    logger.info("=" * 60)
+    logger.info("📁 BULK CALL REQUEST RECEIVED")
     
     if 'file' not in request.files:
+        logger.warning("No file uploaded in request")
         return jsonify({'error': 'No file uploaded'}), 400
     
     file = request.files['file']
     
     if file.filename == '':
+        logger.warning("Empty filename")
         return jsonify({'error': 'No file selected'}), 400
     
-    if not file.filename.endswith('.csv'):
-        return jsonify({'error': 'Only CSV files are allowed'}), 400
+    # Check file extension
+    file_ext = file.filename.lower().split('.')[-1]
+    if file_ext not in ['csv', 'xlsx', 'xls']:
+        logger.warning(f"Invalid file type: {file.filename}")
+        return jsonify({'error': 'Only CSV and Excel files (.csv, .xlsx, .xls) are allowed'}), 400
+    
+    logger.info(f"Processing file: {file.filename} (type: {file_ext})")
     
     try:
-        # Read CSV file
-        stream = io.StringIO(file.stream.read().decode("UTF8"), newline=None)
-        csv_reader = csv.DictReader(stream)
+        # Read file based on type
+        rows = []
+        
+        if file_ext == 'csv':
+            # Read CSV file - handle BOM and encoding issues
+            try:
+                # Try UTF-8 with BOM first
+                content = file.stream.read().decode("utf-8-sig")
+            except:
+                # Fallback to regular UTF-8
+                file.stream.seek(0)
+                content = file.stream.read().decode("UTF8")
+            
+            stream = io.StringIO(content, newline=None)
+            csv_reader = csv.DictReader(stream)
+            rows = list(csv_reader)
+            
+            # Clean column names (remove BOM, whitespace, invisible characters)
+            if rows:
+                cleaned_rows = []
+                for row in rows:
+                    cleaned_row = {}
+                    for key, value in row.items():
+                        # Clean key: remove BOM, strip whitespace, remove invisible chars
+                        clean_key = key.strip().strip('\ufeff').strip()
+                        cleaned_row[clean_key] = value
+                    cleaned_rows.append(cleaned_row)
+                rows = cleaned_rows
+            
+            logger.info(f"CSV file parsed: {len(rows)} rows found")
+        else:
+            # Read Excel file
+            try:
+                import openpyxl
+                from io import BytesIO
+                
+                workbook = openpyxl.load_workbook(BytesIO(file.read()))
+                sheet = workbook.active
+                
+                # Get headers from first row
+                headers_row = next(sheet.iter_rows(min_row=1, max_row=1, values_only=True))
+                headers_list = [str(h).strip() if h else '' for h in headers_row]
+                
+                # Read data rows
+                for row in sheet.iter_rows(min_row=2, values_only=True):
+                    row_dict = {}
+                    for idx, value in enumerate(row):
+                        if idx < len(headers_list):
+                            row_dict[headers_list[idx]] = str(value).strip() if value else ''
+                    rows.append(row_dict)
+                
+                logger.info(f"Excel file parsed: {len(rows)} rows found")
+            except ImportError:
+                logger.error("openpyxl not installed - cannot read Excel files")
+                return jsonify({'error': 'Excel file support not available. Please use CSV format.'}), 400
+        
+        # Check if we have any rows
+        if not rows:
+            logger.warning("No data rows found in file")
+            return jsonify({'error': 'No data found in file'}), 400
+        
+        # Find phone number column (case-insensitive, multiple variations)
+        phone_column = None
+        name_column = None
+        
+        # Get all column names from first row
+        if rows:
+            all_columns = list(rows[0].keys())
+            logger.info(f"Available columns: {all_columns}")
+            
+            # Phone number column variations
+            phone_variations = [
+                'phone_number', 'phone number', 'phonenumber', 
+                'phone', 'number', 'numbers', 'phonenumbers',
+                'mobile', 'cell', 'telephone', 'contact'
+            ]
+            
+            # Name column variations
+            name_variations = ['name', 'customer_name', 'customername', 'customer', 'contact_name']
+            
+            # Find phone column
+            for col in all_columns:
+                col_lower = col.lower().strip()
+                if col_lower in phone_variations:
+                    phone_column = col
+                    logger.info(f"✓ Found phone column: '{phone_column}'")
+                    break
+            
+            # Find name column
+            for col in all_columns:
+                col_lower = col.lower().strip()
+                if col_lower in name_variations:
+                    name_column = col
+                    logger.info(f"✓ Found name column: '{name_column}'")
+                    break
+        
+        if not phone_column:
+            logger.error(f"No phone number column found. Available columns: {all_columns}")
+            return jsonify({
+                'error': f'Phone number column not found. Available columns: {", ".join(all_columns)}. Please use one of: phone_number, phone, number, mobile'
+            }), 400
         
         headers = {
             "Authorization": f"Bearer {API_TOKEN}",
@@ -226,17 +353,22 @@ def bulk_call():
         }
         
         results = []
+        row_number = 0
         
-        for row in csv_reader:
-            phone_number = row.get('phone_number', '').strip()
+        for row in rows:
+            row_number += 1
+            phone_number = row.get(phone_column, '').strip()
+            customer_name = row.get(name_column, '').strip() if name_column else ''
             
             if not phone_number:
+                logger.warning(f"Row {row_number}: Empty phone number, skipping")
                 continue
             
             # Clean phone number
             phone_number = clean_phone_number(phone_number)
             
             if not phone_number:
+                logger.warning(f"Row {row_number}: Invalid phone number '{row.get('phone_number')}', skipping")
                 results.append({
                     'phone': row.get('phone_number', ''),
                     'status': 'failed',
@@ -253,39 +385,107 @@ def bulk_call():
             }
             
             # Add name if available
-            if 'name' in row and row['name'].strip():
-                payload["customer"]["name"] = row['name'].strip()
+            if customer_name:
+                payload["customer"]["name"] = customer_name
             
             try:
+                logger.info(f"Row {row_number}: Creating call to {phone_number} ({customer_name or 'No name'})...")
                 response = requests.post(CREATE_CALL_URL, headers=headers, json=payload)
+                
+                # Log the response for debugging
+                if response.status_code != 201 and response.status_code != 200:
+                    try:
+                        error_detail = response.json()
+                        logger.error(f"  VAPI API Error Response: {error_detail}")
+                    except:
+                        logger.error(f"  VAPI API Error: {response.text}")
+                
                 response.raise_for_status()
                 call_data = response.json()
+                call_id = call_data.get('id')
+                
+                logger.info(f"  ✓ Call {call_id} created - Status: {call_data.get('status')}")
+                
+                # WAIT for this call to complete before making the next one
+                logger.info(f"  ⏳ Waiting for call {call_id} to complete...")
+                call_ended = False
+                max_wait_time = 300  # Maximum 5 minutes per call
+                check_interval = 5  # Check every 5 seconds
+                elapsed_time = 0
+                
+                while not call_ended and elapsed_time < max_wait_time:
+                    time.sleep(check_interval)
+                    elapsed_time += check_interval
+                    
+                    # Check call status
+                    try:
+                        status_url = f"{CALL_DETAILS_URL}/{call_id}"
+                        status_response = requests.get(status_url, headers={'Authorization': f'Bearer {API_TOKEN}'})
+                        
+                        logger.info(f"  🔍 Checking status ({elapsed_time}s): HTTP {status_response.status_code}")
+                        
+                        if status_response.status_code == 200:
+                            call_status_data = status_response.json()
+                            current_status = call_status_data.get('status', '')
+                            
+                            logger.info(f"  📞 Call {call_id} status: {current_status} (elapsed: {elapsed_time}s)")
+                            
+                            # Check if call has ended
+                            if current_status in ['ended', 'failed', 'completed', 'no-answer', 'busy', 'canceled']:
+                                call_ended = True
+                                ended_reason = call_status_data.get('endedReason', 'unknown')
+                                duration = elapsed_time
+                                
+                                if call_status_data.get('endedAt'):
+                                    logger.info(f"  ✅ Call {call_id} ended: {ended_reason} (duration: {duration}s)")
+                                else:
+                                    logger.info(f"  ⚠️ Call {call_id} status: {current_status} - {ended_reason}")
+                        else:
+                            logger.warning(f"  ⚠️ Status check returned HTTP {status_response.status_code}: {status_response.text[:200]}")
+                    except Exception as status_error:
+                        logger.warning(f"  ❌ Could not check call status: {status_error}")
+                        # Continue waiting
+                
+                if not call_ended:
+                    logger.warning(f"  ⏱️ Call {call_id} exceeded max wait time ({max_wait_time}s), moving to next call")
                 
                 results.append({
                     'phone': phone_number,
                     'status': 'success',
-                    'call_id': call_data.get('id'),
-                    'call_status': call_data.get('status')
+                    'call_id': call_id,
+                    'call_status': call_data.get('status'),
+                    'wait_time': elapsed_time
                 })
                 
-                # Add delay to avoid rate limiting
-                time.sleep(0.5)
+                logger.info(f"  ✓ Ready for next call")
                 
             except Exception as e:
+                logger.error(f"  ✗ Failed to create call to {phone_number}: {e}")
                 results.append({
                     'phone': phone_number,
                     'status': 'failed',
                     'error': str(e)
                 })
         
+        successful = len([r for r in results if r['status'] == 'success'])
+        failed = len([r for r in results if r['status'] == 'failed'])
+        
+        logger.info("-" * 60)
+        logger.info(f"📊 BULK CALL SUMMARY:")
+        logger.info(f"   Total processed: {len(results)}")
+        logger.info(f"   Successful: {successful}")
+        logger.info(f"   Failed: {failed}")
+        logger.info("=" * 60)
+        
         return jsonify({
             'total': len(results),
-            'successful': len([r for r in results if r['status'] == 'success']),
-            'failed': len([r for r in results if r['status'] == 'failed']),
+            'successful': successful,
+            'failed': failed,
             'results': results
         }), 200
         
     except Exception as e:
+        logger.error(f"❌ Bulk call processing error: {e}", exc_info=True)
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/call-status/<call_id>')
@@ -296,7 +496,7 @@ def call_status(call_id):
     }
     
     try:
-        response = requests.get(f"{BASE_URL}/{call_id}", headers=headers)
+        response = requests.get(f"{CALL_DETAILS_URL}/{call_id}", headers=headers)
         response.raise_for_status()
         return jsonify(response.json()), 200
     except Exception as e:

@@ -108,7 +108,7 @@ ExecStart=$APP_DIR/venv/bin/gunicorn \\
     --bind 0.0.0.0:$PORT \\
     --workers $WORKERS \\
     --worker-class sync \\
-    --timeout 120 \\
+    --timeout 3600 \\
     --access-logfile - \\
     --error-logfile - \\
     --log-level info \\

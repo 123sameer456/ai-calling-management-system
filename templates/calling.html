@@ -417,7 +417,7 @@
         <!-- Bulk Call Section -->
         <div class="calling-card">
             <h3 class="card-title">📋 Bulk Calls</h3>
-            <p class="card-description">Upload CSV file with phone numbers</p>
+            <p class="card-description">Upload CSV or Excel file with phone numbers</p>
             
             <form id="bulkCallForm" class="call-form">
                 <div class="form-group">
@@ -426,25 +426,28 @@
                         <input 
                             type="file" 
                             id="csvFile" 
-                            accept=".csv"
+                            accept=".csv,.xlsx,.xls"
                             class="file-input"
                             required
                         >
                         <label for="csvFile" class="file-label">
                             <span class="file-icon">📁</span>
-                            Choose CSV File
+                            Choose File (CSV/Excel)
                         </label>
                         <span id="fileName" class="file-name">No file chosen</span>
                     </div>
-                    <small class="form-hint">CSV must have a column named "phone_number"</small>
+                    <small class="form-hint">CSV or Excel file with columns: phone_number (or phone, number, mobile) and name (optional)</small>
                 </div>
                 
                 <div class="csv-example">
                     <strong>Example CSV format:</strong>
-                    <pre>phone_number
-+1234567890
-+0987654321
-1234567890</pre>
+                    <pre>phone_number,name
++1234567890,John Doe
++0987654321,Jane Smith
+1234567890,Bob Johnson</pre>
+                    <small class="form-hint" style="display: block; margin-top: 0.5rem;">
+                        ⚠️ Important: Use COMMAS (,) not TABS between columns
+                    </small>
                 </div>
                 
                 <button type="submit" class="btn-primary" id="bulkCallBtn">
@@ -572,32 +575,37 @@ document.getElementById('bulkCallForm').addEventListener('submit', async functio
         const data = await response.json();
         
         if (response.ok) {
-            const results = data.results;
-            const successCount = results.filter(r => r.status === 'queued').length;
-            const failedCount = results.filter(r => r.status === 'failed').length;
+            const results = data.results || [];
+            const successCount = data.successful || results.filter(r => r.status === 'success').length;
+            const failedCount = data.failed || results.filter(r => r.status === 'failed').length;
             
             let html = `<div class="info"><strong>✅ Bulk call processing complete!</strong><br>`;
             html += `Total: ${data.total} | Success: ${successCount} | Failed: ${failedCount}</div>`;
             
             // Show results table
-            html += '<div class="bulk-results"><table class="results-table">';
-            html += '<thead><tr><th>Phone Number</th><th>Status</th><th>Call ID</th></tr></thead><tbody>';
-            
-            results.forEach(result => {
-                const statusClass = result.status === 'queued' ? 'success' : 'error';
-                html += `<tr class="${statusClass}">`;
-                html += `<td>${result.phone}</td>`;
-                html += `<td>${result.status}</td>`;
-                html += `<td>${result.call_id || result.error || 'N/A'}</td>`;
-                html += '</tr>';
+            if (results.length > 0) {
+                html += '<div class="bulk-results"><table class="results-table">';
+                html += '<thead><tr><th>Phone Number</th><th>Status</th><th>Details</th></tr></thead><tbody>';
                 
-                // Add successful calls to monitoring
-                if (result.call_id) {
-                    recentCallIds.unshift(result.call_id);
-                }
-            });
-            
-            html += '</tbody></table></div>';
+                results.forEach(result => {
+                    const statusClass = result.status === 'success' ? 'success' : 'error';
+                    const statusIcon = result.status === 'success' ? '✓' : '✗';
+                    const details = result.call_id || result.error || 'N/A';
+                    
+                    html += `<tr class="${statusClass}">`;
+                    html += `<td>${result.phone}</td>`;
+                    html += `<td>${statusIcon} ${result.status.toUpperCase()}</td>`;
+                    html += `<td style="font-size: 0.8em;">${details}</td>`;
+                    html += '</tr>';
+                    
+                    // Add successful calls to monitoring
+                    if (result.call_id) {
+                        recentCallIds.unshift(result.call_id);
+                    }
+                });
+                
+                html += '</tbody></table></div>';
+            }
             
             resultBox.innerHTML = html;
             resultBox.className = 'result-box show info';
