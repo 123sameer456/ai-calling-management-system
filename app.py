@@ -5,7 +5,7 @@ import os
 import logging
 import sys
 from dotenv import load_dotenv
-
+import time
 # Load environment variables from .env file
 load_dotenv()
 
@@ -389,6 +389,7 @@ def bulk_call():
                 payload["customer"]["name"] = customer_name
             
             try:
+                time.sleep(5)
                 logger.info(f"Row {row_number}: Creating call to {phone_number} ({customer_name or 'No name'})...")
                 response = requests.post(CREATE_CALL_URL, headers=headers, json=payload)
                 
@@ -406,55 +407,12 @@ def bulk_call():
                 
                 logger.info(f"  ✓ Call {call_id} created - Status: {call_data.get('status')}")
                 
-                # WAIT for this call to complete before making the next one
-                logger.info(f"  ⏳ Waiting for call {call_id} to complete...")
-                call_ended = False
-                max_wait_time = 300  # Maximum 5 minutes per call
-                check_interval = 5  # Check every 5 seconds
-                elapsed_time = 0
-                
-                while not call_ended and elapsed_time < max_wait_time:
-                    time.sleep(check_interval)
-                    elapsed_time += check_interval
-                    
-                    # Check call status
-                    try:
-                        status_url = f"{CALL_DETAILS_URL}/{call_id}"
-                        status_response = requests.get(status_url, headers={'Authorization': f'Bearer {API_TOKEN}'})
-                        
-                        logger.info(f"  🔍 Checking status ({elapsed_time}s): HTTP {status_response.status_code}")
-                        
-                        if status_response.status_code == 200:
-                            call_status_data = status_response.json()
-                            current_status = call_status_data.get('status', '')
-                            
-                            logger.info(f"  📞 Call {call_id} status: {current_status} (elapsed: {elapsed_time}s)")
-                            
-                            # Check if call has ended
-                            if current_status in ['ended', 'failed', 'completed', 'no-answer', 'busy', 'canceled']:
-                                call_ended = True
-                                ended_reason = call_status_data.get('endedReason', 'unknown')
-                                duration = elapsed_time
-                                
-                                if call_status_data.get('endedAt'):
-                                    logger.info(f"  ✅ Call {call_id} ended: {ended_reason} (duration: {duration}s)")
-                                else:
-                                    logger.info(f"  ⚠️ Call {call_id} status: {current_status} - {ended_reason}")
-                        else:
-                            logger.warning(f"  ⚠️ Status check returned HTTP {status_response.status_code}: {status_response.text[:200]}")
-                    except Exception as status_error:
-                        logger.warning(f"  ❌ Could not check call status: {status_error}")
-                        # Continue waiting
-                
-                if not call_ended:
-                    logger.warning(f"  ⏱️ Call {call_id} exceeded max wait time ({max_wait_time}s), moving to next call")
-                
                 results.append({
                     'phone': phone_number,
                     'status': 'success',
                     'call_id': call_id,
                     'call_status': call_data.get('status'),
-                    'wait_time': elapsed_time
+                   
                 })
                 
                 logger.info(f"  ✓ Ready for next call")
