@@ -6,6 +6,8 @@ import logging
 import sys
 from dotenv import load_dotenv
 import time
+
+from lead_func import extract_unique_contacts_to_excel , has_phone_or_email
 # Load environment variables from .env file
 load_dotenv()
 
@@ -73,12 +75,37 @@ def get_calls_details():
                 "combinedRecordingUrl": item.get("recording", {}).get("combinedUrl") if isinstance(item.get("recording"), dict) else None
             }
             calls.append(call_data)
+            if has_phone_or_email(item.get("transcript")):
+                extract_unique_contacts_to_excel(
+                    text=item.get("transcript"),
+                    name="Not Defined",
+                    summary=item.get("summary"),
+                    output_file="leads.xlsx"
+                )
+
         
         logger.info(f"Successfully fetched {len(calls)} calls from VAPI")
         return calls
     except Exception as e:
         logger.error(f"Error fetching calls: {e}")
         return []
+
+from flask import send_file, abort
+import os
+
+@app.route("/download-leads", endpoint="download_leads")
+def download_leads():
+    file_path = "leads.xlsx"   # same directory as app.py
+
+    if not os.path.exists(file_path):
+        abort(404, description="Leads file not found")
+
+    return send_file(
+        file_path,
+        as_attachment=True,
+        download_name="leads.xlsx"
+    )
+
 
 @app.route('/')
 def index():

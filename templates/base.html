@@ -21,6 +21,13 @@
                 <li class="nav-item">
                     <a href="{{ url_for('calls') }}" class="nav-link {% if request.endpoint == 'calls' %}active{% endif %}">Call Records</a>
                 </li>
+               <li class="nav-item">
+                    <a href="{{ url_for('download_leads') }}"
+                    class="nav-link {% if request.endpoint == 'download_leads' %}active{% endif %}">
+                        Download Leads
+                    </a>
+                </li>
+
             </ul>
         </div>
     </nav>
