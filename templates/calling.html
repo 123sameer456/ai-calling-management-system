@@ -389,7 +389,7 @@
     <div class="calling-grid">
         <!-- Single Call Section -->
         <div class="calling-card">
-            <h3 class="card-title">📞 Single Call</h3>
+            <h3 class="card-title">Single Call</h3>
             <p class="card-description">Create a single outbound call</p>
             
             <form id="singleCallForm" class="call-form">
@@ -406,7 +406,6 @@
                 </div>
                 
                 <button type="submit" class="btn-primary" id="singleCallBtn">
-                    <span class="btn-icon">📞</span>
                     Make Call
                 </button>
             </form>
@@ -416,7 +415,7 @@
         
         <!-- Bulk Call Section -->
         <div class="calling-card">
-            <h3 class="card-title">📋 Bulk Calls</h3>
+            <h3 class="card-title">Bulk Calls</h3>
             <p class="card-description">Upload CSV or Excel file with phone numbers</p>
             
             <form id="bulkCallForm" class="call-form">
@@ -431,7 +430,6 @@
                             required
                         >
                         <label for="csvFile" class="file-label">
-                            <span class="file-icon">📁</span>
                             Choose File (CSV/Excel)
                         </label>
                         <span id="fileName" class="file-name">No file chosen</span>
@@ -446,12 +444,11 @@
 +0987654321,Jane Smith
 1234567890,Bob Johnson</pre>
                     <small class="form-hint" style="display: block; margin-top: 0.5rem;">
-                        ⚠️ Important: Use COMMAS (,) not TABS between columns
+                        Important: Use COMMAS (,) not TABS between columns
                     </small>
                 </div>
                 
                 <button type="submit" class="btn-primary" id="bulkCallBtn">
-                    <span class="btn-icon">🚀</span>
                     Start Bulk Calls
                 </button>
             </form>
@@ -463,9 +460,8 @@
     <!-- Call Queue Monitor -->
     <div class="queue-section">
         <div class="queue-header">
-            <h3 class="section-title">📊 Call Queue Monitor</h3>
+            <h3 class="section-title">Call Queue Monitor</h3>
             <button class="btn-refresh" onclick="refreshQueue()">
-                <span class="refresh-icon">🔄</span>
                 Refresh
             </button>
         </div>
@@ -522,7 +518,7 @@ document.getElementById('singleCallForm').addEventListener('submit', async funct
         const data = await response.json();
         
         if (response.ok) {
-            showResult(resultBox, 'success', `✅ Call created successfully! Call ID: ${data.id}`);
+            showResult(resultBox, 'success', `Call created successfully! Call ID: ${data.id}`);
             document.getElementById('phoneNumber').value = '';
             
             // Add to monitoring
@@ -531,13 +527,13 @@ document.getElementById('singleCallForm').addEventListener('submit', async funct
                 refreshQueue();
             }
         } else {
-            showResult(resultBox, 'error', `❌ Error: ${data.error || 'Failed to create call'}`);
+            showResult(resultBox, 'error', `Error: ${data.error || 'Failed to create call'}`);
         }
     } catch (error) {
-        showResult(resultBox, 'error', `❌ Error: ${error.message}`);
+        showResult(resultBox, 'error', `Error: ${error.message}`);
     } finally {
         btn.disabled = false;
-        btn.innerHTML = '<span class="btn-icon">📞</span> Make Call';
+        btn.innerHTML = 'Make Call';
     }
 });
 
@@ -555,7 +551,7 @@ document.getElementById('bulkCallForm').addEventListener('submit', async functio
     const resultBox = document.getElementById('bulkCallResult');
     
     if (!fileInput.files[0]) {
-        showResult(resultBox, 'error', '❌ Please select a CSV file');
+        showResult(resultBox, 'error', 'Please select a CSV file');
         return;
     }
     
@@ -579,7 +575,7 @@ document.getElementById('bulkCallForm').addEventListener('submit', async functio
             const successCount = data.successful || results.filter(r => r.status === 'success').length;
             const failedCount = data.failed || results.filter(r => r.status === 'failed').length;
             
-            let html = `<div class="info"><strong>✅ Bulk call processing complete!</strong><br>`;
+            let html = `<div class="info"><strong>Bulk call processing complete!</strong><br>`;
             html += `Total: ${data.total} | Success: ${successCount} | Failed: ${failedCount}</div>`;
             
             // Show results table
@@ -589,12 +585,11 @@ document.getElementById('bulkCallForm').addEventListener('submit', async functio
                 
                 results.forEach(result => {
                     const statusClass = result.status === 'success' ? 'success' : 'error';
-                    const statusIcon = result.status === 'success' ? '✓' : '✗';
                     const details = result.call_id || result.error || 'N/A';
                     
                     html += `<tr class="${statusClass}">`;
                     html += `<td>${result.phone}</td>`;
-                    html += `<td>${statusIcon} ${result.status.toUpperCase()}</td>`;
+                    html += `<td>${result.status.toUpperCase()}</td>`;
                     html += `<td style="font-size: 0.8em;">${details}</td>`;
                     html += '</tr>';
                     
@@ -617,13 +612,13 @@ document.getElementById('bulkCallForm').addEventListener('submit', async functio
             // Refresh queue
             refreshQueue();
         } else {
-            showResult(resultBox, 'error', `❌ Error: ${data.error || 'Failed to process bulk calls'}`);
+            showResult(resultBox, 'error', `Error: ${data.error || 'Failed to process bulk calls'}`);
         }
     } catch (error) {
-        showResult(resultBox, 'error', `❌ Error: ${error.message}`);
+        showResult(resultBox, 'error', `Error: ${error.message}`);
     } finally {
         btn.disabled = false;
-        btn.innerHTML = '<span class="btn-icon">🚀</span> Start Bulk Calls';
+        btn.innerHTML = 'Start Bulk Calls';
     }
 });
 

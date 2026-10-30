@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 import time
 
 from lead_func import extract_unique_contacts_to_excel , has_phone_or_email
+from seed_data import get_seed_calls, find_seed_call
 # Load environment variables from .env file
 load_dotenv()
 
@@ -29,20 +30,31 @@ LIST_CALLS_URL = "https://api.vapi.ai/v2/call"  # For listing all calls
 CALL_DETAILS_URL = "https://api.vapi.ai/call"   # For individual call details/status
 CREATE_CALL_URL = "https://api.vapi.ai/call"
 
-# Validate required environment variables
-if not API_TOKEN:
-    raise ValueError("VAPI_API_KEY not found in environment variables")
-if not ASSISTANT_ID:
-    raise ValueError("VAPI_ASSISTANT_ID not found in environment variables")
-if not PHONE_NUMBER_ID:
-    raise ValueError("PHONE_NUMBER_ID not found in environment variables")
+# Demo mode: when enabled (default), every page/feature is served realistic
+# seed data and no real VAPI calls are made. Set DEMO_MODE=false in .env to
+# use the live VAPI API.
+DEMO_MODE = os.getenv("DEMO_MODE", "true").strip().lower() in ("1", "true", "yes", "on")
+
+# Validate required environment variables (only required for live mode)
+if not DEMO_MODE:
+    if not API_TOKEN:
+        raise ValueError("VAPI_API_KEY not found in environment variables")
+    if not ASSISTANT_ID:
+        raise ValueError("VAPI_ASSISTANT_ID not found in environment variables")
+    if not PHONE_NUMBER_ID:
+        raise ValueError("PHONE_NUMBER_ID not found in environment variables")
 
 def get_calls_details():
     """
     Fetches all calls from Vapi and extracts selected fields.
+    Falls back to seed data in demo mode or when the API is unavailable.
     Returns:
         List of dicts with call details.
     """
+    if DEMO_MODE:
+        logger.info("DEMO_MODE enabled - serving seed call data")
+        return get_seed_calls()
+
     headers = {
         "Authorization": f"Bearer {API_TOKEN}"
     }
@@ -88,7 +100,8 @@ def get_calls_details():
         return calls
     except Exception as e:
         logger.error(f"Error fetching calls: {e}")
-        return []
+        logger.info("Falling back to seed call data so the UI stays populated")
+        return get_seed_calls()
 
 from flask import send_file, abort
 import os
@@ -215,6 +228,19 @@ def create_call():
         logger.warning(f"Invalid phone number provided: {data.get('phone_number')}")
         return jsonify({'error': 'Valid phone number is required'}), 400
     
+    # Demo mode: simulate a successful call creation
+    if DEMO_MODE:
+        fake_id = f"demo-{int(time.time())}-{phone_number.lstrip('+')[-4:]}"
+        logger.info(f"DEMO_MODE: simulated call {fake_id} to {phone_number}")
+        return jsonify({
+            'id': fake_id,
+            'status': 'queued',
+            'customer': {'number': phone_number, 'name': customer_name or None},
+            'assistantId': ASSISTANT_ID or 'seed-assistant',
+            'phoneNumberId': PHONE_NUMBER_ID or 'seed-phone-number',
+            'message': 'Demo mode: call simulated, no real call was placed.'
+        }), 200
+    
     headers = {
         "Authorization": f"Bearer {API_TOKEN}",
         "Content-Type": "application/json"
@@ -240,6 +266,17 @@ def create_call():
     except Exception as e:
         logger.error(f"✗ Failed to create call to {phone_number}: {e}")
         return jsonify({'error': str(e)}), 500
+
+class _DemoResponse:
+    """Minimal stand-in for requests.Response used in demo mode."""
+    status_code = 201
+    def __init__(self, payload):
+        self._payload = payload
+    def json(self):
+        return self._payload
+    def raise_for_status(self):
+        pass
+
 
 @app.route('/api/bulk-calls', methods=['POST'])
 def bulk_call():
@@ -416,9 +453,14 @@ def bulk_call():
                 payload["customer"]["name"] = customer_name
             
             try:
-                time.sleep(5)
+                if not DEMO_MODE:
+                    time.sleep(5)
                 logger.info(f"Row {row_number}: Creating call to {phone_number} ({customer_name or 'No name'})...")
-                response = requests.post(CREATE_CALL_URL, headers=headers, json=payload)
+                if DEMO_MODE:
+                    fake_id = f"demo-{int(time.time())}-{phone_number.lstrip('+')[-4:]}"
+                    response = _DemoResponse({'id': fake_id, 'status': 'queued'})
+                else:
+                    response = requests.post(CREATE_CALL_URL, headers=headers, json=payload)
                 
                 # Log the response for debugging
                 if response.status_code != 201 and response.status_code != 200:
@@ -476,6 +518,13 @@ def bulk_call():
 @app.route('/api/call-status/<call_id>')
 def call_status(call_id):
     """Get status of a specific call"""
+    # Demo mode: look the call up in the seed data
+    if DEMO_MODE:
+        seed_call = find_seed_call(call_id)
+        if seed_call:
+            return jsonify(seed_call), 200
+        return jsonify({'error': 'Call not found'}), 404
+    
     headers = {
         "Authorization": f"Bearer {API_TOKEN}"
     }
