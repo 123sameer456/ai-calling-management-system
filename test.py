@@ -76,18 +76,3 @@ def extract_unique_contacts_to_excel(
         "file": output_file
     }
 
-
-# text = """
-# Sameer Khanzada
-# wasadas@gmail.com
-# 0340320432
-#  supportwalilala@techsolai.com
-# +90 301234567
-# """
-
-# extract_unique_contacts_to_excel(
-#     text=text,
-#     name="wali lala",
-#     summary="AI Developer & Founder of TECHSOLAI",
-#     output_file="leads.xlsx"
-# )

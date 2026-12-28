@@ -77,20 +77,6 @@ def extract_unique_contacts_to_excel(
     }
 
 
-# text = """
-# Sameer Khanzada
-# wasadas@gmail.com
-# 0340320432
-#  supportwalilala@techsolai.com
-# +90 301234567
-# """
-
-# extract_unique_contacts_to_excel(
-#     text=text,
-#     name="wali lala",
-#     summary="AI Developer & Founder of TECHSOLAI",
-#     output_file="leads.xlsx"
-# )
 
 
 import re
@@ -113,15 +99,3 @@ def has_phone_or_email(text: str) -> bool:
         return True
 
     return False
-
-# t = """Hi, this is Sameer from TECHSOLAI.
-# You can reach me at ali@gmail.com with 03101284817 for more details.
-# Let me know your availability.
-# """
-# if has_phone_or_email(t):
-#                 extract_unique_contacts_to_excel(
-#                     text=t,
-#                     name="Not Defined",
-#                     summary="null",
-#                     output_file="leads.xlsx"
-#                 )
